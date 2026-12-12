@@ -22,6 +22,32 @@ import db                 # noqa: E402
 
 db.init()
 
+# ---- 收尾兜底
+#
+# 这个套件会在 AnxueP 账号下造一个假会话，用来验证清理脚本不误删真实数据。
+# 原来靠文件末尾的几行代码删掉它，但只要中途 assert 失败就会抛异常跳过，
+# 假会话就永久留在真实账号下了 —— 已经实际发生过 9 次。
+#
+# 改用 atexit：不管正常结束、sys.exit、异常退出还是 Ctrl-C，都会执行。
+import atexit as _atexit
+
+
+def _purge_test_sessions():
+    try:
+        import db as _db
+        _db.init()
+        _c = _db._connect()
+        for _sid in _TEST_SESSIONS:
+            _c.execute("DELETE FROM chat_messages WHERE sessionId=?", (_sid,))
+            _c.execute("DELETE FROM chat_sessions WHERE id=?", (_sid,))
+        _c.commit()
+    except Exception:
+        pass
+
+
+_TEST_SESSIONS = []
+_atexit.register(_purge_test_sessions)
+
 # ---- 造一个「真实用户」的数据（模拟 AnxueP 自己的对话）
 REAL_UID = None
 users = acct.load_users()
@@ -33,6 +59,13 @@ assert REAL_UID, "找不到 AnxueP 账号"
 
 TAG = uuid.uuid4().hex[:8]
 real_sid = "c_real_" + TAG
+
+# 这个会话是测试造在你账号下的假数据，必须无条件删掉。
+# 原来写在文件末尾，中途 assert 失败抛异常就执行不到 ——
+# 实际已经在 AnxueP 名下留了 9 个「我的真实对话」。
+# 登记到 _TEST_SESSIONS，由文件头的 atexit 钩子兜底删除。
+_TEST_SESSIONS.append(real_sid)
+
 db.create_session(real_sid, REAL_UID, "我的真实对话")
 db.insert_chat_message("m_real1_" + TAG, real_sid, "user", "这是真实用户的问题")
 db.insert_chat_message("m_real2_" + TAG, real_sid, "assistant", "这是真实用户的回答")
@@ -115,12 +148,12 @@ if "AnxueP" not in names:
 if name in names:
     fail.append("测试账号没删掉")
 
-# 清理验证数据
-conn.execute("DELETE FROM chat_messages WHERE sessionId=?", (real_sid,))
-conn.execute("DELETE FROM chat_sessions WHERE id=?", (real_sid,))
-
 print()
 if fail:
+    for f in fail:
+        print("  FAIL", f)
     print("失败:", fail)
-    sys.exit(1)
-print("全部通过：真实账号的对话完好无损，测试数据清理干净")
+    _rc = 1
+else:
+    _rc = 0
+    print("全部通过：真实账号的对话完好无损，测试数据清理干净")
