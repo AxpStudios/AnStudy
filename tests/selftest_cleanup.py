@@ -106,10 +106,11 @@ import subprocess
 # （症状：清理根本没执行，测试账号全留着，三个断言一起挂）
 _cleaner = os.path.join(HERE, 'tools', 'cleanup_test_data.py')
 r = subprocess.run([sys.executable, _cleaner, "--apply"],
-                   capture_output=True, text=True, encoding="utf-8")
-print("\n" + r.stdout.strip())
+                   capture_output=True, text=True, encoding="utf-8",
+                   errors="replace")
+print("\n" + (r.stdout or "").strip())
 if r.returncode != 0:
-    print("STDERR:", r.stderr[:500])
+    print("STDERR:", (r.stderr or "")[:500])
 
 # ---- 验证
 conn = db._connect()

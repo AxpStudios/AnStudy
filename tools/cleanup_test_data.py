@@ -31,6 +31,12 @@ import os
 import sys
 
 sys.path.insert(0, HERE)
+# 输出统一按 UTF-8：selftest_cleanup.py 用 subprocess 以 encoding="utf-8" 读回来，
+# 控制台代码页不是 65001 时（如重定向到管道）会写出 GBK 字节，解码直接炸。
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 import colorlog as _cl
 _cl.install()
 
@@ -42,7 +48,7 @@ TEST_PREFIXES = (
     "t_", "pol_", "img_", "vid_", "aic_", "gd_", "e2e", "own_", "ui_", "gv",
     "ol_", "olf_", "ol2_", "pm_", "mm_", "fx_", "hl_", "bd_",
     "sec_", "key_", "ow_", "n_", "p_", "d_", "dbg", "tmx", "ph", "tut_",
-    "tut2_", "hist_", "hist2_", "dev",
+    "tut2_", "st_", "hist_", "hist2_", "dev",
     # 个人中心测试用的
     "prof_", "shows", "改名", "hist", "u_", "u2_", "u3_", "u4_", "u5_", "zhaoliu",
     "case_", "wangwu",

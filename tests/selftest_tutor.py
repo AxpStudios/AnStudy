@@ -25,6 +25,51 @@ _cl.install()
 BASE = os.environ.get("ASS_BASE", "http://127.0.0.1:8921")
 FAILS = []
 
+# ---- 收尾兜底
+#
+# 原来清理写在文件中段，后面还有一百行断言；任何一次 assert 失败或网络异常
+# 就跳过清理，测试账号和它名下的会话会永久留在库里。
+# atexit 覆盖正常结束、sys.exit、未捕获异常、Ctrl-C —— 只有 SIGKILL 拦不住。
+import atexit as _atexit
+
+_TEST_NAMES = []
+_TEST_SIDS = []
+
+
+def _purge_test_data():
+    try:
+        import db as _db
+        _db.init()
+        _c = _db._connect()
+        _uids = []
+        if _TEST_NAMES:
+            import accounts as _acct
+            _names = set(_TEST_NAMES)
+            _u = _acct.load_users()
+            # 先按账号名收 uid —— 这些账号名带随机后缀，不会撞到真实用户
+            for _uid, _v in list(_u.items()):
+                if _v.get("name") in _names:
+                    _uids.append(_uid)
+                    _u.pop(_uid)
+            # 会话按 uid 反查：闲聊 / 游戏那两轮会**另建**会话，
+            # 手动登记 sid 一定会漏，所以这里把名下会话全清掉
+            for _uid in _uids:
+                for _row in _c.execute(
+                        "SELECT id FROM chat_sessions WHERE uid=?", (_uid,)).fetchall():
+                    if _row["id"] not in _TEST_SIDS:
+                        _TEST_SIDS.append(_row["id"])
+            _acct.save_users(_u)
+        for _sid in _TEST_SIDS:
+            try:
+                _db.delete_session(_sid)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+_atexit.register(_purge_test_data)
+
 import db          # noqa: E402
 import accounts as acct   # noqa: E402
 import ai_tutor as tutor  # noqa: E402
@@ -80,6 +125,7 @@ tutor._rate.clear()
 print("\n--- B. 对话接口 ---")
 suffix = uuid.uuid4().hex[:8]
 name = "tut_" + suffix
+_TEST_NAMES.append(name)
 st, r = call("POST", "/api/auth/register",
              {"name": name, "password": "pw123456", "phone": "13746221003"})
 if not r.get("ok"):
@@ -99,6 +145,8 @@ check("空消息被拒", st == 400, (st, r))
 st, r = call("POST", "/api/chat/send", {"message": "用一句话说清楚什么是导数"}, token=tok)
 check("学习问题有回复", st == 200 and r.get("reply"), (st, r.get("error")))
 sid = r.get("sessionId")
+if sid:
+    _TEST_SIDS.append(sid)
 check("返回了会话 id", bool(sid), sid)
 first_reply = r.get("reply") or ""
 print("      回复长度:", len(first_reply))
@@ -144,6 +192,7 @@ else:
 
 # 别人看不到我的会话
 name2 = "tut2_" + suffix
+_TEST_NAMES.append(name2)
 st, r = call("POST", "/api/auth/register",
              {"name": name2, "password": "pw123456", "phone": "13746221004"})
 tok2 = r.get("token")
@@ -161,20 +210,18 @@ check("删除后打不开", st == 404, (st, r))
 # 新对话不带 sessionId 会新建
 st, r = call("POST", "/api/chat/send", {"message": "什么是勾股定理"}, token=tok)
 sid2 = r.get("sessionId")
+if sid2:
+    _TEST_SIDS.append(sid2)
 check("新对话创建新会话", sid2 and sid2 != sid, (sid2, sid))
 if sid2:
     call("DELETE", "/api/chat/session?id=" + sid2, token=tok)
 
 # ============================================================ 清理
-db.init()
-with acct._lock:
-    users = acct.load_users()
-    for k, v in list(users.items()):
-        if v.get("name") in (name, name2):
-            users.pop(k)
-    acct.save_users(users)
-for s in db.list_sessions("x"):
-    pass
+# 后面还有前端断言（G 段），中途失败就跳不到文件末尾 ——
+# 所以这里先清一遍，同时 atexit 里仍留一份兜底。
+_purge_test_data()
+_TEST_NAMES.clear()
+_TEST_SIDS.clear()
 print("\n[测试数据已清理]")
 
 # ============================================================ 前端：按键与命名

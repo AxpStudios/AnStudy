@@ -38,6 +38,50 @@ BASE = os.environ.get("ASS_BASE", "http://127.0.0.1:8921")
 ROOT = HERE
 FAILS = []
 
+# ---- 收尾兜底
+#
+# 脚本末尾那段清理只在正常跑到底时执行；中途任何 assert / 网络异常都会跳过去，
+# 测试账号和它名下的会话就永久留在库里（真实发生过多次孤儿会话）。
+# atexit 覆盖正常结束、sys.exit、未捕获异常、Ctrl-C —— 只有 SIGKILL 拦不住。
+import atexit as _atexit
+
+_TEST_NAMES = []       # 本套件注册过的账号名
+_TEST_SIDS = []        # 本套件产生过的会话 id
+
+
+def _purge_test_data():
+    try:
+        import db as _db
+        _db.init()
+        _c = _db._connect()
+        _uids = []
+        if _TEST_NAMES:
+            import accounts as _acct
+            _names = set(_TEST_NAMES)
+            _u = _acct.load_users()
+            # 先按账号名收 uid —— 带随机后缀，不会撞到真实用户
+            for _uid, _v in list(_u.items()):
+                if _v.get("name") in _names:
+                    _uids.append(_uid)
+                    _u.pop(_uid)
+            # 会话按 uid 反查，不依赖 sessionId 有没有被登记上
+            for _uid in _uids:
+                for _row in _c.execute(
+                        "SELECT id FROM chat_sessions WHERE uid=?", (_uid,)).fetchall():
+                    if _row["id"] not in _TEST_SIDS:
+                        _TEST_SIDS.append(_row["id"])
+            _acct.save_users(_u)
+        for _sid in _TEST_SIDS:                     # 先删会话（连同消息）
+            try:
+                _db.delete_session(_sid)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+_atexit.register(_purge_test_data)
+
 # 读 forum.html + style.css（CSS 已拆成独立文件）
 def READ_PAGE():
     import os as _o
@@ -198,6 +242,7 @@ else:
 print("\n--- C. 流式接口 ---")
 S = uuid.uuid4().hex[:6]
 NAME = "st_" + S
+_TEST_NAMES.append(NAME)
 st, reg = call("POST", "/api/auth/register",
                {"name": NAME, "password": "pw123456",
                 "phone": "13380818002", "handle": "st" + S})
@@ -263,6 +308,8 @@ else:
             check("done 里的 reply 与拼接一致",
                   last.get("reply") == text.strip(), last.get("reply", "")[:60])
             check("done 带 sessionId", bool(last.get("sessionId")), last)
+            if last.get("sessionId"):
+                _TEST_SIDS.append(last["sessionId"])
 
         # 渐进性：多个片段在不同时刻到达
         if len(arrival_times) >= 3:
@@ -279,6 +326,9 @@ else:
         time.sleep(0.4)
         st_s, ss = call("GET", "/api/chat/sessions", token=TOK)
         check("对话已落库", len(ss.get("sessions") or []) >= 1, ss)
+        for _s in (ss.get("sessions") or []):
+            if _s.get("id") and _s["id"] not in _TEST_SIDS:
+                _TEST_SIDS.append(_s["id"])
 
     # 参数校验
     st_e, e = call("POST", "/api/chat/stream", {"message": ""}, TOK)
@@ -286,13 +336,10 @@ else:
     st_e2, e2 = call("POST", "/api/chat/stream", {"message": "x" * 5000}, TOK)
     check("超长消息被拒", not e2.get("ok"), e2)
 
-    # 清理
-    import accounts as acct
-    users = acct.load_users()
-    for uid, u in list(users.items()):
-        if u.get("name") == NAME:
-            users.pop(uid)
-    acct.save_users(users)
+    # 清理（atexit 里也有一份，这里先删干净，避免残留到下次运行）
+    _purge_test_data()
+    _TEST_NAMES.clear()
+    _TEST_SIDS.clear()
 
 print()
 print(cl.ok("FAILED: 0") if not FAILS else cl.err("FAILED: %d" % len(FAILS)))
