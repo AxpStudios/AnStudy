@@ -156,7 +156,7 @@ def main():
     ok, out2 = push_with_retry()
     if ok:
         print("  ✓ 推送成功")
-        print("  https://github.com/AnbStudios/AnStudy")
+        print("  https://github.com/AxpStudios/AnStudy")
         return 0
     print("  ✗ 推送失败:")
     print("  " + out2[:300])

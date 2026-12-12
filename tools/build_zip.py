@@ -83,7 +83,7 @@ HERE = """AnStudy - 首次运行说明
     - AI 报 429：调用太频繁，等一分钟
 
 许可证：AGPL-3.0，见 LICENSE
-仓库：https://github.com/AnbStudios/AnStudy
+仓库：https://github.com/AxpStudios/AnStudy
 """
 
 
