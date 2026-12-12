@@ -30,6 +30,14 @@ import subprocess
 import sys
 import time
 
+# 输出统一按 UTF-8。Windows 控制台默认 GBK，下面打印的 ✓ 等字符会
+# 直接抛 UnicodeEncodeError —— 推送其实已经成功了，却报成失败退出。
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 GIT = r"D:\Program Files\Git\cmd\git.exe"
 if not os.path.isfile(GIT):
