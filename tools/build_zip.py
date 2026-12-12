@@ -29,6 +29,14 @@ import subprocess
 import sys
 import zipfile
 
+# 输出统一按 UTF-8。Windows 控制台默认 GBK，下面打清单用的 ✓/✗ 会抛
+# UnicodeEncodeError —— 包其实已经打好，却报成失败退出。
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 ROOT = HERE
 OUT_DIR = r"D:\dsh"          # 和 xxwz 同级
 OUT_ZIP = os.path.join(OUT_DIR, "AnStudy.zip")
