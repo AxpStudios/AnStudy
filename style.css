@@ -3412,16 +3412,24 @@
   .pomo-away.on { display: block; }
 
   /* 本周专注：7 根小柱子 */
+  /* 柱子区。
+     height 是**图表高度**，柱子用百分比高度撑在里面。
+     原来上下还有 padding-top / margin，柱子按容器百分比算，
+     就把内容区顶穿了 —— 截图里柱子溢出到「今日专注」那行上面。
+     现在改用 box-sizing + 明确的内容区高度，柱子只在这个盒子里伸缩。 */
   .focus-week {
-    display: flex; align-items: flex-end; gap: 5px; height: 42px;
-    margin: 12px 0 0; padding-top: 10px;
+    display: flex; align-items: flex-end; gap: 5px;
+    height: 54px; box-sizing: border-box;
+    margin: 12px 0 0; padding: 10px 0 0;
     border-top: 1px dashed var(--line);
+    overflow: hidden;
   }
   .fw-bar {
     flex: 1; min-width: 0; border-radius: 4px 4px 2px 2px;
     background: linear-gradient(180deg, #ff9a5c, #ff6b6b);
     min-height: 3px; transition: height .3s;
     position: relative;
+    max-height: 100%;
   }
   .fw-bar.empty { background: rgba(140,160,190,.22); }
   .fw-labels {
